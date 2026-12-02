@@ -1,0 +1,115 @@
+[
+  {
+    "id": "deployment-security",
+    "query": "Which mandatory security checks must pass before deploying a production API?",
+    "expected": [
+      [
+        "handbook",
+        "Production API deployment security checks",
+        "automated secret scan"
+      ]
+    ]
+  },
+  {
+    "id": "deployment-recovery",
+    "query": "What security checks must pass before production API deployment, and what rollback steps follow a failed canary deployment?",
+    "expected": [
+      [
+        "handbook",
+        "Production API deployment security checks",
+        "cross-tenant access denial"
+      ],
+      [
+        "handbook",
+        "Deployment failure and rollback",
+        "last known-good immutable artifact"
+      ]
+    ]
+  },
+  {
+    "id": "gold-table",
+    "query": "What is the Gold service tier canary dwell time?",
+    "expected": [
+      [
+        "handbook",
+        "Rollout configuration",
+        "| Gold | 30 minutes |"
+      ]
+    ]
+  },
+  {
+    "id": "identifier",
+    "query": "What is the default retry_window_seconds setting?",
+    "expected": [
+      [
+        "appendix",
+        "Queue operations",
+        "defaults to 600"
+      ]
+    ]
+  },
+  {
+    "id": "two-documents",
+    "query": "How long are production backups stored, and when do guest passes expire?",
+    "expected": [
+      [
+        "handbook",
+        "Database operations",
+        "production backups for 35 days"
+      ],
+      [
+        "appendix",
+        "Visitor access",
+        "Guest passes expire at 18:00"
+      ]
+    ]
+  },
+  {
+    "id": "related-distractors",
+    "query": "How often should the ledger backup recovery drill run?",
+    "expected": [
+      [
+        "handbook",
+        "Database operations",
+        "recovery drill every quarter"
+      ]
+    ]
+  },
+  {
+    "id": "report-table",
+    "query": "What is the SLA for the Campaign Ledger dashboard?",
+    "expected": [
+      [
+        "appendix",
+        "Reporting dataset",
+        "Campaign Ledger | 17:45 UTC"
+      ]
+    ]
+  },
+  {
+    "id": "unanswerable",
+    "query": "Which penguin species migrate to Antarctica in summer?",
+    "expected": []
+  },
+  {
+    "id": "compound-term",
+    "query": "How does a rollout respond to failed health checks, and what is the Incident Trends refresh cadence?",
+    "expected": [
+      [
+        "handbook",
+        "Deployment failure and rollback",
+        "stop the rollout immediately"
+      ],
+      [
+        "appendix",
+        "Reporting dataset",
+        "Incident Trends | 06:00 UTC | 12 hours"
+      ]
+    ]
+  },
+  {
+    "id": "unknown-adjacent",
+    "query": "What is the budget for deploying a production API to a lunar data center?",
+    "expected": []
+  }
+]

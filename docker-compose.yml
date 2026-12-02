@@ -1,0 +1,37 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      CC_DATA_DIR: /var/lib/context-compiler
+      CC_ORIGINS: ${CC_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      CC_ALLOWED_HOSTS: ${CC_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      CC_COOKIE_SECURE: ${CC_COOKIE_SECURE:-0}
+      CC_LLM_API_KEY: ${CC_LLM_API_KEY:-}
+      CC_MODEL_ACCESS_TOKEN: ${CC_MODEL_ACCESS_TOKEN:-}
+      CC_LLM_BASE_URL: ${CC_LLM_BASE_URL:-https://api.openai.com/v1}
+      CC_LLM_MODEL: ${CC_LLM_MODEL:-}
+      CC_LLM_CONTEXT_WINDOW: ${CC_LLM_CONTEXT_WINDOW:-16000}
+      CC_LLM_OUTPUT_LIMIT: ${CC_LLM_OUTPUT_LIMIT:-700}
+      CC_INPUT_PRICE: ${CC_INPUT_PRICE:-1.00}
+      CC_TOKENIZER: ${CC_TOKENIZER:-cl100k_base}
+    volumes:
+      - compiler-data:/var/lib/context-compiler
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+    ports:
+      - "127.0.0.1:8000:8000"
+  frontend:
+    build:
+      context: frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+volumes:
+  compiler-data:
