@@ -1,106 +1,109 @@
 # Context Compiler
 
-**Intelligent context engineering for AI agents.** Select evidence from large documents, compile it under a token ceiling, and recover any omitted section later. The core compiler and evaluation suite run without an LLM API key.
+**Budgeted evidence retrieval and recovery for AI agents.**
 
-## Start on Windows
+Context Compiler turns a document collection and a task into cited Markdown under a strict token ceiling. Every omitted section remains addressable by chunk ID, so an agent can retrieve more evidence when it needs it. Ingestion, retrieval, compilation, and evaluation run without a model API key.
 
-From the repository root in PowerShell:
+[![Verify](https://github.com/Stark2028/context-compiler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Stark2028/context-compiler/actions/workflows/ci.yml)
 
-~~~powershell
-python -m venv .venv
+[Live demo](https://context-compiler-stark2028.vercel.app/) · [Technical audit](docs/TECHNICAL_AUDIT.md) · [Benchmark results](benchmarks/results/latest.json) · [MCP setup](docs/MCP_SETUP.md)
+
+## Try the handbook demo
+
+The hosted pilot uses Next.js on Vercel and FastAPI with SQLite on AWS Lightsail. With demo credentials, [sign in](https://context-compiler-stark2028.vercel.app/api/settings), then [run the handbook demo](https://context-compiler-stark2028.vercel.app/workspace?demo=1). The bundled, fictional engineering handbook produced **214 tokens against a 640-token ceiling** in the live verification. Expand an omitted section to see its source text, or export the compiled Markdown and recovery manifest.
+
+![Context Compiler workspace showing the handbook, cited Markdown, token analytics, and omitted sections](docs/images/workspace.png)
+
+The local quickstart provides the same compiler workflow without hosted credentials. Hosted Agent and Prove require a configured model provider and operator access.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Documents] --> B[Validate and convert]
+    B --> C[(SQLite chunks)]
+    C --> D[Rank evidence]
+    Q[Task and token ceiling] --> D
+    D --> E[Pack and recount Markdown]
+    E --> F[Cited context]
+    E --> G[Recovery manifest]
+    G --> H[Expand by chunk ID]
+    C --> H
+```
+
+1. **Ingest.** Convert supported PDF, Office, text, and source files into heading-aware chunks. Store stable IDs, source locations, and content hashes in SQLite.
+2. **Retrieve.** Rank candidates with BM25. Hybrid modes combine lexical ranking with character-trigram overlap or optional local Sentence Transformers embeddings.
+3. **Compile.** Select evidence by relevance and task coverage, restore source order, and recount the serialized Markdown with headings and citations against the requested ceiling. The separately counted manifest stays out of the Markdown context.
+4. **Recover.** Fetch omitted or partially included evidence by chunk ID. The optional LangGraph agent uses a shared evidence ceiling across its initial compilation and recovery steps, then records its execution and source quote checks.
+
+[Architecture](docs/ARCHITECTURE.md) · [Retrieval and packing algorithms](docs/ALGORITHMS.md) · [Agent and evaluation trade-offs](docs/INTERVIEW_GUIDE.md)
+
+## Benchmarks
+
+The checked-in benchmark covers **10 annotated cases, six methods, and three ceilings** of 256, 512, and 1,024 tokens. Completion means finding all annotated evidence or correctly abstaining when the corpus lacks an answer. These measurements cover evidence retrieval and packing. Generated answer accuracy and provider costs require separate evaluation.
+
+| Strategy at the 512-token ceiling | Evidence completion | Mean context tokens | Reduction vs. full input |
+| --- | ---: | ---: | ---: |
+| Full input baseline | 8/10 | 2,927.0 | 0.0% |
+| Naive truncation | 1/10 | 512.0 | 82.5% |
+| BM25 | 9/10 | 414.6 | 85.8% |
+| Hybrid with trigrams | 9/10 | 437.0 | 85.1% |
+| Coverage-aware | 9/10 | 226.2 | 92.3% |
+| Iterative recovery | 9/10 | 185.9 | 93.6% |
+
+Coverage-aware compilation matched BM25 on completion while using about **45% fewer context tokens** on average. The [evaluation guide](docs/EVALUATIONS.md) explains the dataset, abstention cases, and recovery checks. [Measured JSON](benchmarks/results/latest.json) · [CSV](benchmarks/results/latest.csv)
+
+## Run locally
+
+Use Python 3.12 and Node.js 22. Run these commands from the repository root on macOS or Linux.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install pip==26.3
+python -m pip install -e './backend[test]'
+python scripts/prepare_tokenizer.py
+npm --prefix frontend ci
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+<details>
+<summary>Windows PowerShell setup</summary>
+
+```powershell
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install pip==26.3
 .\.venv\Scripts\python.exe -m pip install -e './backend[test]'
 .\.venv\Scripts\python.exe scripts\prepare_tokenizer.py
 npm.cmd --prefix frontend ci
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
-~~~
+```
 
-In a second terminal:
+</details>
 
-~~~powershell
-npm.cmd --prefix frontend run dev
-~~~
+In a second terminal, run <code>npm --prefix frontend run dev</code> (<code>npm.cmd</code> on PowerShell). Open the [local workspace](http://localhost:3000) or the [FastAPI endpoint docs](http://127.0.0.1:8000/docs). The tokenizer bootstrap fetches a hash-verified vocabulary once. Without it, compilation uses a labeled conservative UTF-8 byte bound.
 
-Open [the app](http://localhost:3000) and choose **Run the handbook demo**. The demo imports the fictional Northstar engineering handbook, compiles a deployment question at 640 tokens, and shows measured savings and omitted evidence. Expand a section or export the output. See [Swagger](http://127.0.0.1:8000/docs) for HTTP endpoints.
+To verify the backend, rebuild the frontend, and reproduce the published evaluation locally, use the same virtual environment.
 
-The vocabulary bootstrap downloads tiktoken's hash-verified encoding once into the project cache. Compilation reads the cache without contacting the registry. Without a verified local vocabulary the compiler switches to a labeled conservative UTF-8 byte bound. The tokenizer and chunker revision affect new chunk IDs and budget accounting. Re-upload existing files after changing the encoding or chunk size.
+```bash
+python -m pytest backend/tests
+python -m benchmarks.run_benchmarks
+npm --prefix frontend run build
+```
 
-## Architecture
+With both services running, install Chromium with <code>python -m playwright install chromium</code> and run <code>python -m pytest tests/e2e</code>. The model-mode browser case requires an operator token and a configured model stub. The audited release passed **35 backend tests** and **3 Chromium cases** with a loopback model stub. [Technical audit](docs/TECHNICAL_AUDIT.md) · [CI workflow](.github/workflows/ci.yml)
 
-~~~mermaid
-flowchart LR
-    Source[Web upload or MCP import] --> Convert[Validate and convert]
-    Convert --> SQLite[(SQLite)]
-    SQLite --> Chunk[Heading-aware chunks]
-    Task[Task and token ceiling] --> Rank[BM25 and optional embeddings]
-    Chunk --> Rank
-    Rank --> Pack[Coverage-aware selection]
-    Pack --> Text[Cited Markdown]
-    Pack --> Manifest[Recovery manifest]
-    Manifest --> Expand[Expand by chunk ID]
-    Text --> Workflows[Prove or LangGraph agent]
-    Expand --> Workflows
-    Workflows --> Trace[Trace and memory]
-~~~
+## Agent and MCP integrations
 
-- **Ingestion** converts PDF, DOCX, XLSX, PPTX, CSV, HTML, Markdown, TXT, JSON, and common source formats. The backend hashes bytes with SHA-256, caches conversions, and records Markdown line ranges and PDF pages.
-- **Retrieval** uses a deterministic BM25 index, with optional local Sentence Transformers cosine similarity and reciprocal rank fusion. Without embeddings, hybrid modes can use character-trigram overlap. This secondary signal handles spelling variants and is lexical.
-- **Compilation** implements truncation, BM25, hybrid, and greedy coverage-aware strategies. It restores source order and measures the exact Markdown sent as context with headings, citations, and instructions. The manifest has its own token count and stays outside the advertised Markdown budget.
-- **Prove** compares model responses to full and compiled evidence with identical generation settings. It reports provider usage where available, estimated input cost, per-call latency, and exact source quote checks.
-- **Agent** runs planner, retrieval, and verification roles in one LangGraph workflow with limits, recovery, cancellation, and a persisted timeline. The single-pass baseline skips recovery and model-based verification.
-- **Memory** persists tasks, generated summaries, retrieved evidence, and approved exact excerpts in SQLite. Every HTTP lookup is scoped to the browser's session cookie.
-- **MCP** exposes validated local import, list, metadata, search, compile, and expansion tool schemas using the official Python SDK.
-- **Evaluations** compare six strategies against annotated evidence and abstention cases. The browser dashboard loads measured JSON, reruns the suite, and exports JSON or CSV.
+- **Local MCP.** Use the stdio server to import, search, compile, and recover documents from an operator-managed directory. Choose <code>compile_markdown</code> for a budgeted text-only response. Choose <code>compile_context</code> when the caller also needs structured metadata and the manifest. [Configure Codex or another MCP client](docs/MCP_SETUP.md)
+- **Model workflows.** Prove compares full and compiled evidence using the same model settings. Agent runs a bounded LangGraph workflow for planning, retrieval, recovery, and verification. Both require server-side provider configuration and an independent operator token. [Environment options](.env.example)
 
-The frontend uses Next.js, React, TypeScript, Tailwind CSS, Lucide, and Recharts. Accessible native controls use local components. The service uses Python 3.12, FastAPI, Pydantic, MarkItDown, pypdf, tiktoken, LangGraph, and SQLite. See [Architecture](docs/ARCHITECTURE.md), [Algorithms](docs/ALGORITHMS.md), and the [Technical audit](docs/TECHNICAL_AUDIT.md).
+## Deployment and limits
 
-## Optional model modes
+<code>docker compose up --build</code> defines a local stack with loopback ports and a persistent SQLite volume. For hosted deployments, set <code>CC_BACKEND_URL</code> at frontend build time and configure <code>CC_ORIGINS</code>, <code>CC_ALLOWED_HOSTS</code>, and secure cookies on the backend. The Vercel pilot forwards same-origin API requests to an authenticated TLS ingress. [Compose configuration](docker-compose.yml) · [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 
-Copy the environment template to .env at the repository root. Set CC_LLM_API_KEY and CC_LLM_MODEL. Generate an independent operator token with the command below and set CC_MODEL_ACCESS_TOKEN. Restart the backend, then unlock Prove or Agent with the operator token. API clients can present the operator token as an Authorization bearer credential. The provider key stays server-side. Use an HTTPS OpenAI-compatible API root for CC_LLM_BASE_URL or a local loopback HTTP stub. Set CC_LLM_CONTEXT_WINDOW and CC_LLM_OUTPUT_LIMIT to match the model. Prove and Agent send requested evidence to the configured provider. Actual model usage can differ from local estimates. [.env.example](.env.example)
+The pilot is a single-instance deployment. Document sessions use HttpOnly cookies and SQLite. Model runs use in-process scheduling with persisted traces. Tenant identity, durable job execution, and sandboxed conversion workers are required for a broader rollout. Image-only PDFs require OCR before upload. [Remaining production work](docs/TECHNICAL_AUDIT.md#remaining-limitations-and-production-changes)
 
-~~~powershell
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-~~~
+## License and attribution
 
-Set CC_INPUT_PRICE in USD per million input tokens, or change the workspace estimate under Settings. To use local semantic embeddings, install pip install -e './backend[semantic]' and set CC_EMBEDDING_MODEL to an already downloaded local Sentence Transformers folder. Configure CC_TOKENIZER for the desired tiktoken encoding. See the environment template for data storage and CORS.
-
-For metadata-only OTLP export, install the backend telemetry extra and set OTEL_EXPORTER_OTLP_TRACES_ENDPOINT. Langfuse accepts the same spans when LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, and the matching LANGFUSE_BASE_URL are set. [Langfuse OTLP setup](https://langfuse.com/integrations/native/opentelemetry)
-
-## Verify and benchmark
-
-~~~powershell
-.\.venv\Scripts\python.exe -m pytest backend/tests
-.\.venv\Scripts\python.exe -m benchmarks.run_benchmarks
-npm.cmd --prefix frontend run build
-.\.venv\Scripts\python.exe -m playwright install chromium
-# Run the backend and frontend as above before running the browser suite.
-.\.venv\Scripts\python.exe -m pytest tests/e2e
-~~~
-
-The bundled dataset and handbook are original and MIT-licensed. The evaluation uses ten cases and budgets of 256, 512, and 1,024 tokens for five compressed methods, with the full document baseline alongside them. It checks human-annotated source fragments and correct abstention. The [evaluation guide](docs/EVALUATIONS.md) explains the weakest cases and how to read the [measured JSON](benchmarks/results/latest.json) and [CSV](benchmarks/results/latest.csv). [Interview notes](docs/INTERVIEW_GUIDE.md) cover trade-offs and complexity.
-
-At the 512-token ceiling, coverage-aware selection completed 9 of 10 cases with 226.2 tokens on average, a 92.3% reduction from the 2,927-token full input. BM25 also completed 9 cases, averaging 414.6 tokens. For the built-in deployment task, the compiler selected the two relevant handbook sections and used 214 of 640 budgeted tokens.
-
-## Connect Codex
-
-Install Python dependencies as above and follow [MCP setup](docs/MCP_SETUP.md) for the Windows TOML configuration and round-trip test. The web server is optional for MCP. Its local library has its own document identifiers.
-
-## Deploy
-
-~~~powershell
-docker compose up --build
-~~~
-
-Compose exposes port 3000 for the app and 8000 for Swagger on loopback and uses a named volume for SQLite. To deploy the API alone, build using the repository root as the Docker build context and backend/Dockerfile. Mount persistent storage at /var/lib/context-compiler. Use a private deployment with TLS and an authenticated ingress. Set CC_COOKIE_SECURE=1 behind HTTPS and add the exact frontend origin to CC_ORIGINS.
-
-For Vercel, select frontend as the project root and set CC_BACKEND_URL at build time to the trusted backend origin. Set CC_ORIGINS to include the frontend origin and CC_ALLOWED_HOSTS to include the backend hostname. Confirm deployment limits for upload sizes and the timeout for Prove requests. The Next.js rewrite keeps browser API calls same-origin and forwards the session cookie. Configure CC_GITHUB_URL on the frontend to display a repository link.
-
-## Security and limitations
-
-The local workspace uses an opaque HttpOnly session cookie and SQLite. Multipart requests, individual documents, conversion time, Office archive expansion, PDF pages, and agent calls are bounded. Conversion runs in a subprocess. Raw uploads are discarded after conversion. MCP imports are confined to a dedicated directory, with symlinks and sensitive filenames denied. The app renders user content as plain text. Provider keys and document bodies stay out of request and tool logs by default.
-
-Use an authenticated ingress for shared deployments. Model prompts treat excerpts as untrusted, and verification checks citations and quotes. Semantic entailment still depends on the configured model. Image-only PDFs require OCR before upload, and conversion may lose layout. Full manifest size grows with the corpus. The API uses SQLite and single-process model orchestration. Shared durable job workers, PostgreSQL/pgvector, and resumable graph checkpoints are future work. Trace events are durable, while restarting the process ends active runs. Provider and deployment test status is recorded in [Implementation status](docs/IMPLEMENTATION_STATUS.md).
-
-## Attribution
-
-Inspired by the [original Context Compiler project](https://github.com/shenba1712/context-compiler) and the [OpenAI × NamasteDev hackathon](https://namastedev.com/hackathon). This implementation, sample handbook, and dataset were written independently. The project explores the six systems engineering pillars described by [Colligence Research](https://colligence.in/). See [LICENSE](LICENSE).
+MIT-licensed. The implementation, sample handbook, and benchmark dataset were authored independently, inspired by the original Context Compiler project and the OpenAI × NamasteDev hackathon. [License](LICENSE) · [Original project](https://github.com/shenba1712/context-compiler) · [Hackathon](https://namastedev.com/hackathon) · [Colligence Research](https://colligence.in/)

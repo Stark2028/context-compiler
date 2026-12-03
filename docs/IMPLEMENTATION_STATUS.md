@@ -22,6 +22,12 @@
 
 The audited backend suite passed 35 tests, including text PDF conversion, memory isolation, mocked model calls, strict evidence limits, and real MCP stdio. The Next.js 16.4.5 production build passed. Three Playwright tests passed in Chromium, including operator unlock, Agent, and Prove through a loopback model stub. Docker Compose configuration validated locally. [Technical audit](TECHNICAL_AUDIT.md)
 
+## Hosted pilot
+
+Vercel serves the Next.js frontend. An AWS Lightsail instance in Mumbai runs FastAPI behind Nginx over TLS, with SQLite on the instance disk and a systemd timer for certificate renewal. The demo API requires authentication. [Live demo](https://context-compiler-stark2028.vercel.app/)
+
+On December 3, 2026, authenticated checks through the Vercel URL passed for handbook ingestion, Markdown upload, document isolation, BM25 search, compilation, omitted-section recovery, and deletion. Compilation used 214 tokens of a 640-token ceiling and returned 29 recovery entries. A fresh evaluation ran 10 cases across six methods and three budgets. A browser check confirmed that the handbook demo rendered cited Markdown and the evaluations chart loaded. AWS HTTPS health returned 200 and anonymous API requests returned 401. The hosted pilot runs without a model provider.
+
 ## Environment and remaining work
 
 - The Docker CLI is present. The Docker engine is offline, so container startup could not be verified.
